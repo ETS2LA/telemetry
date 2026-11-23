@@ -2,7 +2,7 @@
 
 # ets2la_telemetry
 
-ets2la_telemetry is a DLL plugin for Euro Truck Simulator 2 and American Truck Simulator that shares the official SDK telemetry with clients through shared memory, so every client always reads the newest values.
+ets2la_telemetry is a DLL plugin for Euro Truck Simulator 2 and American Truck Simulator that shares the official SDK telemetry with any number of clients through shared memory, so every client always reads the newest values.
 
 Every value, its type and what it tells, see `docs/TELEMETRY.md`.
 
