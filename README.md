@@ -2,8 +2,7 @@
 
 # ets2la_telemetry
 
-In-process telemetry for Euro Truck Simulator 2 / American Truck Simulator.
-It registers with the game's telemetry SDK and publishes the truck, trailers, job and game state to any number of C++ / Python clients through shared memory.
+ets2la_telemetry is a DLL plugin for Euro Truck Simulator 2 and American Truck Simulator that shares the official SDK telemetry with clients through shared memory, so every client always reads the newest values.
 
 Every value, its type and what it tells, see `docs/TELEMETRY.md`.
 
