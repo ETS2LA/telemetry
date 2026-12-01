@@ -11,6 +11,7 @@ GEAR_REVERSE_MAX = 8
 HSHIFTER_SLOT_MAX = 32
 HSHIFTER_SELECTOR_MAX = 2
 SUBSTANCE_MAX = 64
+BUS_STAGE_MAX = 16
 
 
 class Vec3f(ctypes.Structure):
@@ -124,6 +125,8 @@ class Game(ctypes.Structure):
     """Offset from the local game time to the Convoy server time. 0 when multiplayer is not active. Unit: in-game minutes."""
     next_rest_stop_minutes: int
     """Time until the next rest stop is needed (fatigue). Behaviour is game dependent while fatigue simulation is off. Unit: in-game minutes."""
+    next_mandatory_break_minutes: int
+    """Time until the next mandatory break is required. Behaviour is game dependent while the mandatory break simulation is off. Only delivered by ETS2 interface 1.21+ and ATS interface 1.08+ (the channel exists since 1.19 / 1.06 but was not provided there), stays 0 on older games. Unit: in-game minutes."""
     local_scale: float
     """Scale between real and in-game time/distance of the current map region (1 real second = local_scale in-game seconds). 0 for games with a 1:1 map."""
 
@@ -143,7 +146,9 @@ class Game(ctypes.Structure):
         ("game_time_minutes", ctypes.c_uint32),
         ("multiplayer_time_offset_minutes", ctypes.c_int32),
         ("next_rest_stop_minutes", ctypes.c_int32),
+        ("next_mandatory_break_minutes", ctypes.c_int32),
         ("local_scale", ctypes.c_float),
+        ("_pad1", ctypes.c_uint8 * 4),
     ]
 
 
@@ -733,6 +738,161 @@ class Job(ctypes.Structure):
     ]
 
 
+class CarJob(ctypes.Structure):
+    """The active car job. The game reports it as its own job type, independent of job. Everything is 0 while no car job is active."""
+
+    present: bool
+    """True while a car job is active."""
+    cargo_id: bytes
+    """Cargo identifier for code. Bytes, decode with `.decode("utf-8", "replace")`."""
+    cargo: bytes
+    """Cargo name for display. Bytes, decode with `.decode("utf-8", "replace")`."""
+    cargo_unit_count: int
+    """Number of cargo units of the car job."""
+    market: bytes
+    """Where the car job comes from: "quick_job" or "dispatch_job". Bytes, decode with `.decode("utf-8", "replace")`."""
+    customer_prio_cargo_handling: bool
+    """True if the customer prioritizes cargo handling."""
+    customer_prio_time: bool
+    """True if the customer prioritizes the delivery time."""
+    customer_prio_vehicle_appearance: bool
+    """True if the customer prioritizes the vehicle appearance at delivery."""
+    source_city_id: bytes
+    """Identifier of the source city for code. Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_city: bytes
+    """Name of the source city for display. Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_company_id: bytes
+    """Identifier of the source company for code. Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_company: bytes
+    """Name of the source company for display. Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_city_id: bytes
+    """Identifier of the destination city for code. Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_city: bytes
+    """Name of the destination city for display. Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_company_id: bytes
+    """Identifier of the destination company for code. Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_company: bytes
+    """Name of the destination company for display. Bytes, decode with `.decode("utf-8", "replace")`."""
+    income: int
+    """Expected income without penalties, in the game's currency (ETS2: Euro, ATS: US dollar). Unit: currency."""
+    planned_distance_km: int
+    """Planned distance of the car job in simulated kilometers. Does not include ferry distance. Unit: km."""
+    delivery_time_minutes: int
+    """Absolute in-game time at which the delivery window ends. Compare with game.game_time_minutes. Unit: in-game minutes."""
+    delivery_time_remaining_minutes: int
+    """delivery_time_minutes minus the current in-game time. Negative once the car job is late. Derived by the plugin. Unit: in-game minutes."""
+    started_game_time_minutes: int
+    """In-game time at which the plugin saw the car job appear (0 if the game time was not known yet, for example when the car job was already active while the plugin loaded). Derived by the plugin. Unit: in-game minutes."""
+
+    _fields_ = [
+        ("present", ctypes.c_bool),
+        ("cargo_id", ctypes.c_char * 64),
+        ("cargo", ctypes.c_char * 64),
+        ("_pad0", ctypes.c_uint8 * 3),
+        ("cargo_unit_count", ctypes.c_uint32),
+        ("market", ctypes.c_char * 32),
+        ("customer_prio_cargo_handling", ctypes.c_bool),
+        ("customer_prio_time", ctypes.c_bool),
+        ("customer_prio_vehicle_appearance", ctypes.c_bool),
+        ("source_city_id", ctypes.c_char * 64),
+        ("source_city", ctypes.c_char * 64),
+        ("source_company_id", ctypes.c_char * 64),
+        ("source_company", ctypes.c_char * 64),
+        ("destination_city_id", ctypes.c_char * 64),
+        ("destination_city", ctypes.c_char * 64),
+        ("destination_company_id", ctypes.c_char * 64),
+        ("destination_company", ctypes.c_char * 64),
+        ("_pad1", ctypes.c_uint8 * 5),
+        ("income", ctypes.c_uint64),
+        ("planned_distance_km", ctypes.c_uint32),
+        ("delivery_time_minutes", ctypes.c_uint32),
+        ("delivery_time_remaining_minutes", ctypes.c_int32),
+        ("started_game_time_minutes", ctypes.c_uint32),
+    ]
+
+
+class BusStage(ctypes.Structure):
+    """One stage (stop to stop leg) of a bus job. Only the first stage_count entries of the bus job are used, the rest stays 0."""
+
+    source_stop_type: bytes
+    """Type of the source bus stop for code, for example "city". Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_stop_id: bytes
+    """Identifier of the source bus stop for code (for the type "city" the city id). Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_stop_name: bytes
+    """Name of the source bus stop for display, localized in the in-game language. Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_stop_type: bytes
+    """Type of the destination bus stop for code, for example "city". Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_stop_id: bytes
+    """Identifier of the destination bus stop for code (for the type "city" the city id). Bytes, decode with `.decode("utf-8", "replace")`."""
+    destination_stop_name: bytes
+    """Name of the destination bus stop for display, localized in the in-game language. Bytes, decode with `.decode("utf-8", "replace")`."""
+    source_departure_planned_minutes: int
+    """Absolute in-game time of the planned departure from the source stop. Compare with game.game_time_minutes. Unit: in-game minutes."""
+    source_departure_actual_minutes: int
+    """Absolute in-game time of the actual departure. Only set for stages that were started, otherwise 0. Unit: in-game minutes."""
+    destination_arrival_planned_minutes: int
+    """Absolute in-game time of the planned arrival at the destination stop. Compare with game.game_time_minutes. Unit: in-game minutes."""
+    destination_arrival_actual_minutes: int
+    """Absolute in-game time of the actual arrival. Only set for completed stages, otherwise 0. Unit: in-game minutes."""
+    source_entering_passengers_planned: int
+    """Number of passengers that plan to enter the bus at the source stop."""
+    destination_leaving_passengers_planned: int
+    """Number of passengers that plan to leave the bus at the destination stop."""
+
+    _fields_ = [
+        ("source_stop_type", ctypes.c_char * 64),
+        ("source_stop_id", ctypes.c_char * 64),
+        ("source_stop_name", ctypes.c_char * 64),
+        ("destination_stop_type", ctypes.c_char * 64),
+        ("destination_stop_id", ctypes.c_char * 64),
+        ("destination_stop_name", ctypes.c_char * 64),
+        ("source_departure_planned_minutes", ctypes.c_uint32),
+        ("source_departure_actual_minutes", ctypes.c_uint32),
+        ("destination_arrival_planned_minutes", ctypes.c_uint32),
+        ("destination_arrival_actual_minutes", ctypes.c_uint32),
+        ("source_entering_passengers_planned", ctypes.c_uint32),
+        ("destination_leaving_passengers_planned", ctypes.c_uint32),
+    ]
+
+
+class BusJob(ctypes.Structure):
+    """The active bus job (ETS2 with the Coaches DLC, telemetry interface 1.22 and newer). Reported by the game as its own job type, independent of job. Everything is 0 while no bus job is active."""
+
+    present: bool
+    """True while a bus job is active."""
+    market: bytes
+    """Where the bus job comes from: "quick_job" (bus provided by a company), "company_job" (the player drives their own bus) or "tourist_job" (tourist job with an own bus; in multiplayer with an own or a company bus). Bytes, decode with `.decode("utf-8", "replace")`."""
+    stage_count: int
+    """Number of stages of the bus job. Only this many entries of stages[] are valid (at most BUS_STAGE_MAX, longer jobs are truncated)."""
+    stage_current: int
+    """Zero based index of the stage the player is currently driving."""
+    income: int
+    """Expected income without penalties, in the game's currency (ETS2: Euro). Unit: currency."""
+    planned_distance_km: int
+    """Planned distance of the bus job in simulated kilometers. Unit: km."""
+    average_satisfaction: float
+    """Current average satisfaction of the passengers. Only provided while a bus job is active, otherwise 0. Unit: [0, 1]."""
+    started_game_time_minutes: int
+    """In-game time at which the plugin saw the bus job appear (0 if the game time was not known yet, for example when the bus job was already active while the plugin loaded). Derived by the plugin. Unit: in-game minutes."""
+    stages: Sequence[BusStage]
+    """The stages of the bus job, index 0 is the first stage."""
+
+    _fields_ = [
+        ("present", ctypes.c_bool),
+        ("market", ctypes.c_char * 32),
+        ("_pad0", ctypes.c_uint8 * 3),
+        ("stage_count", ctypes.c_uint32),
+        ("stage_current", ctypes.c_uint32),
+        ("_pad1", ctypes.c_uint8 * 4),
+        ("income", ctypes.c_uint64),
+        ("planned_distance_km", ctypes.c_uint32),
+        ("average_satisfaction", ctypes.c_float),
+        ("started_game_time_minutes", ctypes.c_uint32),
+        ("stages", BusStage * 16),
+        ("_pad2", ctypes.c_uint8 * 4),
+    ]
+
+
 class JobDeliveredEvent(ctypes.Structure):
     """Last job that was delivered."""
 
@@ -778,6 +938,102 @@ class JobCancelledEvent(ctypes.Structure):
     """In-game time when the event fired. Unit: in-game minutes."""
     penalty: int
     """Penalty for cancelling the job (can be 0). Unit: currency."""
+
+    _fields_ = [
+        ("count", ctypes.c_uint32),
+        ("game_time_minutes", ctypes.c_uint32),
+        ("penalty", ctypes.c_int64),
+    ]
+
+
+class CarJobDeliveredEvent(ctypes.Structure):
+    """Last car job that was delivered."""
+
+    count: int
+    """How many times the event fired since the plugin loaded. A change means a new event."""
+    game_time_minutes: int
+    """In-game time when the event fired. Unit: in-game minutes."""
+    revenue: int
+    """Revenue of the car job in the game's currency. Unit: currency."""
+    earned_xp: int
+    """XP the player received."""
+    cargo_damage: float
+    """Total cargo damage at delivery. Unit: [0, 1]."""
+    vehicle_damage: float
+    """Total vehicle damage at delivery. Unit: [0, 1]."""
+    distance_km: float
+    """Real distance driven on the car job. Unit: km."""
+    delivery_time_minutes: int
+    """Total time spent on the car job. Unit: in-game minutes."""
+
+    _fields_ = [
+        ("count", ctypes.c_uint32),
+        ("game_time_minutes", ctypes.c_uint32),
+        ("revenue", ctypes.c_int64),
+        ("earned_xp", ctypes.c_int32),
+        ("cargo_damage", ctypes.c_float),
+        ("vehicle_damage", ctypes.c_float),
+        ("distance_km", ctypes.c_float),
+        ("delivery_time_minutes", ctypes.c_uint32),
+        ("_pad0", ctypes.c_uint8 * 4),
+    ]
+
+
+class CarJobCancelledEvent(ctypes.Structure):
+    """Last car job that was cancelled."""
+
+    count: int
+    """How many times the event fired since the plugin loaded. A change means a new event."""
+    game_time_minutes: int
+    """In-game time when the event fired. Unit: in-game minutes."""
+    penalty: int
+    """Penalty for cancelling the car job (can be 0). Unit: currency."""
+
+    _fields_ = [
+        ("count", ctypes.c_uint32),
+        ("game_time_minutes", ctypes.c_uint32),
+        ("penalty", ctypes.c_int64),
+    ]
+
+
+class BusJobCompletedEvent(ctypes.Structure):
+    """Last bus job that was completed."""
+
+    count: int
+    """How many times the event fired since the plugin loaded. A change means a new event."""
+    game_time_minutes: int
+    """In-game time when the event fired. Unit: in-game minutes."""
+    revenue: int
+    """Revenue of the bus job in the game's currency. Unit: currency."""
+    earned_xp: int
+    """XP the player received."""
+    passenger_satisfaction: float
+    """Average satisfaction of the passengers at the end of the job. Unit: [0, 1]."""
+    distance_km: float
+    """Real distance driven on the bus job. Unit: km."""
+    delivery_time_minutes: int
+    """Total time spent on the bus job. Unit: in-game minutes."""
+
+    _fields_ = [
+        ("count", ctypes.c_uint32),
+        ("game_time_minutes", ctypes.c_uint32),
+        ("revenue", ctypes.c_int64),
+        ("earned_xp", ctypes.c_int32),
+        ("passenger_satisfaction", ctypes.c_float),
+        ("distance_km", ctypes.c_float),
+        ("delivery_time_minutes", ctypes.c_uint32),
+    ]
+
+
+class BusJobCancelledEvent(ctypes.Structure):
+    """Last bus job that was cancelled."""
+
+    count: int
+    """How many times the event fired since the plugin loaded. A change means a new event."""
+    game_time_minutes: int
+    """In-game time when the event fired. Unit: in-game minutes."""
+    penalty: int
+    """Penalty for cancelling the bus job (can be 0). Unit: currency."""
 
     _fields_ = [
         ("count", ctypes.c_uint32),
@@ -888,6 +1144,14 @@ class Events(ctypes.Structure):
     """Last delivered job."""
     job_cancelled: JobCancelledEvent
     """Last cancelled job."""
+    car_job_delivered: CarJobDeliveredEvent
+    """Last delivered car job."""
+    car_job_cancelled: CarJobCancelledEvent
+    """Last cancelled car job."""
+    bus_job_completed: BusJobCompletedEvent
+    """Last completed bus job."""
+    bus_job_cancelled: BusJobCancelledEvent
+    """Last cancelled bus job."""
     fined: FinedEvent
     """Last fine."""
     tollgate: TollgateEvent
@@ -900,6 +1164,10 @@ class Events(ctypes.Structure):
     _fields_ = [
         ("job_delivered", JobDeliveredEvent),
         ("job_cancelled", JobCancelledEvent),
+        ("car_job_delivered", CarJobDeliveredEvent),
+        ("car_job_cancelled", CarJobCancelledEvent),
+        ("bus_job_completed", BusJobCompletedEvent),
+        ("bus_job_cancelled", BusJobCancelledEvent),
         ("fined", FinedEvent),
         ("tollgate", TollgateEvent),
         ("ferry", FerryEvent),
@@ -932,6 +1200,10 @@ class TelemetryData(ctypes.Structure):
     """Trailers, index 0 is the first trailer."""
     job: Job
     """The active job."""
+    car_job: CarJob
+    """The active car job."""
+    bus_job: BusJob
+    """The active bus job."""
     events: Events
     """Gameplay events."""
     substances: Substances
@@ -942,6 +1214,8 @@ class TelemetryData(ctypes.Structure):
         ("truck", Truck),
         ("trailers", Trailer * 10),
         ("job", Job),
+        ("car_job", CarJob),
+        ("bus_job", BusJob),
         ("events", Events),
         ("substances", Substances),
         ("_pad0", ctypes.c_uint8 * 4),
@@ -952,19 +1226,26 @@ assert ctypes.sizeof(Vec3d) == 24, "Vec3d layout"
 assert ctypes.sizeof(Euler) == 12, "Euler layout"
 assert ctypes.sizeof(PlacementF) == 24, "PlacementF layout"
 assert ctypes.sizeof(PlacementD) == 40, "PlacementD layout"
-assert ctypes.sizeof(Game) == 72, "Game layout"
+assert ctypes.sizeof(Game) == 80, "Game layout"
 assert ctypes.sizeof(Wheel) == 52, "Wheel layout"
 assert ctypes.sizeof(HShifterSlot) == 12, "HShifterSlot layout"
 assert ctypes.sizeof(HShifter) == 396, "HShifter layout"
 assert ctypes.sizeof(Truck) == 2296, "Truck layout"
 assert ctypes.sizeof(Trailer) == 1600, "Trailer layout"
 assert ctypes.sizeof(Job) == 720, "Job layout"
+assert ctypes.sizeof(CarJob) == 712, "CarJob layout"
+assert ctypes.sizeof(BusStage) == 408, "BusStage layout"
+assert ctypes.sizeof(BusJob) == 6600, "BusJob layout"
 assert ctypes.sizeof(JobDeliveredEvent) == 40, "JobDeliveredEvent layout"
 assert ctypes.sizeof(JobCancelledEvent) == 16, "JobCancelledEvent layout"
+assert ctypes.sizeof(CarJobDeliveredEvent) == 40, "CarJobDeliveredEvent layout"
+assert ctypes.sizeof(CarJobCancelledEvent) == 16, "CarJobCancelledEvent layout"
+assert ctypes.sizeof(BusJobCompletedEvent) == 32, "BusJobCompletedEvent layout"
+assert ctypes.sizeof(BusJobCancelledEvent) == 16, "BusJobCancelledEvent layout"
 assert ctypes.sizeof(FinedEvent) == 48, "FinedEvent layout"
 assert ctypes.sizeof(TollgateEvent) == 16, "TollgateEvent layout"
 assert ctypes.sizeof(FerryEvent) == 272, "FerryEvent layout"
 assert ctypes.sizeof(TrainEvent) == 272, "TrainEvent layout"
-assert ctypes.sizeof(Events) == 664, "Events layout"
+assert ctypes.sizeof(Events) == 768, "Events layout"
 assert ctypes.sizeof(Substances) == 2052, "Substances layout"
-assert ctypes.sizeof(TelemetryData) == 21808, "TelemetryData layout"
+assert ctypes.sizeof(TelemetryData) == 29232, "TelemetryData layout"

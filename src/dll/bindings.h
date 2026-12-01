@@ -16,6 +16,7 @@ void bind_channels_Game(R& r, Game& o, const std::string& p, uint32_t index = kN
     r.channel(p + "game.time", index, &o.game_time_minutes);
     r.channel(p + "multiplayer.time.offset", index, &o.multiplayer_time_offset_minutes);
     r.channel(p + "rest.stop", index, &o.next_rest_stop_minutes);
+    r.channel(p + "mandatory.break", index, &o.next_mandatory_break_minutes);
     r.channel(p + "local.scale", index, &o.local_scale);
 }
 
@@ -148,6 +149,13 @@ void bind_channels_Job(R& r, Job& o, const std::string& p, uint32_t index = kNoI
 }
 
 template <class R>
+void bind_channels_BusJob(R& r, BusJob& o, const std::string& p, uint32_t index = kNoIndex) {
+    (void)p;
+    (void)index;
+    r.channel(p + "average_satisfaction", index, &o.average_satisfaction);
+}
+
+template <class R>
 void bind_channels_TelemetryData(R& r, TelemetryData& o, const std::string& p, uint32_t index = kNoIndex) {
     (void)p;
     (void)index;
@@ -155,6 +163,7 @@ void bind_channels_TelemetryData(R& r, TelemetryData& o, const std::string& p, u
     bind_channels_Truck(r, o.truck, std::string("truck."), index);
     for (uint32_t i = 0; i < 10; ++i) bind_channels_Trailer(r, o.trailers[i], std::string("trailer."), i);
     bind_channels_Job(r, o.job, std::string("job."), index);
+    bind_channels_BusJob(r, o.bus_job, p, index);
 }
 
 template <class R>
@@ -270,6 +279,62 @@ void bind_config_Job(R& r, const std::string& id, Job* arr, uint32_t n) {
 }
 
 template <class R>
+void bind_config_CarJob(R& r, const std::string& id, CarJob* arr, uint32_t n) {
+    (void)id;
+    (void)n;
+    r.present(id, &arr[0].present);
+    r.attr_str(id, "cargo.id", arr[0].cargo_id, sizeof(arr[0].cargo_id), sizeof(CarJob), n);
+    r.attr_str(id, "cargo", arr[0].cargo, sizeof(arr[0].cargo), sizeof(CarJob), n);
+    r.attr(id, "cargo.unit.count", &arr[0].cargo_unit_count, sizeof(CarJob), n);
+    r.attr_str(id, "car_job.market", arr[0].market, sizeof(arr[0].market), sizeof(CarJob), n);
+    r.attr(id, "customer.prio.cargo", &arr[0].customer_prio_cargo_handling, sizeof(CarJob), n);
+    r.attr(id, "customer.prio.time", &arr[0].customer_prio_time, sizeof(CarJob), n);
+    r.attr(id, "customer.prio.vehicle", &arr[0].customer_prio_vehicle_appearance, sizeof(CarJob), n);
+    r.attr_str(id, "source.city.id", arr[0].source_city_id, sizeof(arr[0].source_city_id), sizeof(CarJob), n);
+    r.attr_str(id, "source.city", arr[0].source_city, sizeof(arr[0].source_city), sizeof(CarJob), n);
+    r.attr_str(id, "source.company.id", arr[0].source_company_id, sizeof(arr[0].source_company_id), sizeof(CarJob), n);
+    r.attr_str(id, "source.company", arr[0].source_company, sizeof(arr[0].source_company), sizeof(CarJob), n);
+    r.attr_str(id, "destination.city.id", arr[0].destination_city_id, sizeof(arr[0].destination_city_id), sizeof(CarJob), n);
+    r.attr_str(id, "destination.city", arr[0].destination_city, sizeof(arr[0].destination_city), sizeof(CarJob), n);
+    r.attr_str(id, "destination.company.id", arr[0].destination_company_id, sizeof(arr[0].destination_company_id), sizeof(CarJob), n);
+    r.attr_str(id, "destination.company", arr[0].destination_company, sizeof(arr[0].destination_company), sizeof(CarJob), n);
+    r.attr(id, "income", &arr[0].income, sizeof(CarJob), n);
+    r.attr(id, "planned_distance.km", &arr[0].planned_distance_km, sizeof(CarJob), n);
+    r.attr(id, "delivery.time", &arr[0].delivery_time_minutes, sizeof(CarJob), n);
+}
+
+template <class R>
+void bind_config_BusStage(R& r, const std::string& id, BusStage* arr, uint32_t n) {
+    (void)id;
+    (void)n;
+    r.attr_str("bus_job", "source_stop.type", arr[0].source_stop_type, sizeof(arr[0].source_stop_type), sizeof(BusStage), n);
+    r.attr_str("bus_job", "source_stop.id", arr[0].source_stop_id, sizeof(arr[0].source_stop_id), sizeof(BusStage), n);
+    r.attr_str("bus_job", "source_stop.name", arr[0].source_stop_name, sizeof(arr[0].source_stop_name), sizeof(BusStage), n);
+    r.attr_str("bus_job", "destination_stop.type", arr[0].destination_stop_type, sizeof(arr[0].destination_stop_type), sizeof(BusStage), n);
+    r.attr_str("bus_job", "destination_stop.id", arr[0].destination_stop_id, sizeof(arr[0].destination_stop_id), sizeof(BusStage), n);
+    r.attr_str("bus_job", "destination_stop.name", arr[0].destination_stop_name, sizeof(arr[0].destination_stop_name), sizeof(BusStage), n);
+    r.attr("bus_job", "source_stop.departure_time.planned", &arr[0].source_departure_planned_minutes, sizeof(BusStage), n);
+    r.attr("bus_job", "source_stop.departure_time.actual", &arr[0].source_departure_actual_minutes, sizeof(BusStage), n);
+    r.attr("bus_job", "destination_stop.arrival_time.planned", &arr[0].destination_arrival_planned_minutes, sizeof(BusStage), n);
+    r.attr("bus_job", "destination_stop.arrival_time.actual", &arr[0].destination_arrival_actual_minutes, sizeof(BusStage), n);
+    r.attr("bus_job", "source_stop.entering_passengers.planned", &arr[0].source_entering_passengers_planned, sizeof(BusStage), n);
+    r.attr("bus_job", "destination_stop.leaving_passengers.planned", &arr[0].destination_leaving_passengers_planned, sizeof(BusStage), n);
+}
+
+template <class R>
+void bind_config_BusJob(R& r, const std::string& id, BusJob* arr, uint32_t n) {
+    (void)id;
+    (void)n;
+    r.present(id, &arr[0].present);
+    r.attr_str(id, "bus_job.market", arr[0].market, sizeof(arr[0].market), sizeof(BusJob), n);
+    r.attr(id, "bus.stages.count", &arr[0].stage_count, sizeof(BusJob), n);
+    r.attr(id, "bus.stages.current", &arr[0].stage_current, sizeof(BusJob), n);
+    r.attr(id, "income", &arr[0].income, sizeof(BusJob), n);
+    r.attr(id, "planned_distance.km", &arr[0].planned_distance_km, sizeof(BusJob), n);
+    bind_config_BusStage(r, "bus_job", &arr[0].stages[0], 16);
+}
+
+template <class R>
 void bind_config_JobDeliveredEvent(R& r, JobDeliveredEvent& o) {
     r.counter("job.delivered", &o.count, &o.game_time_minutes);
     r.attr("job.delivered", "revenue", &o.revenue, 0, 1);
@@ -285,6 +350,39 @@ template <class R>
 void bind_config_JobCancelledEvent(R& r, JobCancelledEvent& o) {
     r.counter("job.cancelled", &o.count, &o.game_time_minutes);
     r.attr("job.cancelled", "cancel.penalty", &o.penalty, 0, 1);
+}
+
+template <class R>
+void bind_config_CarJobDeliveredEvent(R& r, CarJobDeliveredEvent& o) {
+    r.counter("car_job.delivered", &o.count, &o.game_time_minutes);
+    r.attr("car_job.delivered", "revenue", &o.revenue, 0, 1);
+    r.attr("car_job.delivered", "earned.xp", &o.earned_xp, 0, 1);
+    r.attr("car_job.delivered", "cargo.damage", &o.cargo_damage, 0, 1);
+    r.attr("car_job.delivered", "vehicle.damage", &o.vehicle_damage, 0, 1);
+    r.attr("car_job.delivered", "distance.km", &o.distance_km, 0, 1);
+    r.attr("car_job.delivered", "delivery.time", &o.delivery_time_minutes, 0, 1);
+}
+
+template <class R>
+void bind_config_CarJobCancelledEvent(R& r, CarJobCancelledEvent& o) {
+    r.counter("car_job.cancelled", &o.count, &o.game_time_minutes);
+    r.attr("car_job.cancelled", "cancel.penalty", &o.penalty, 0, 1);
+}
+
+template <class R>
+void bind_config_BusJobCompletedEvent(R& r, BusJobCompletedEvent& o) {
+    r.counter("bus_job.completed", &o.count, &o.game_time_minutes);
+    r.attr("bus_job.completed", "revenue", &o.revenue, 0, 1);
+    r.attr("bus_job.completed", "earned.xp", &o.earned_xp, 0, 1);
+    r.attr("bus_job.completed", "passenger.satisfaction", &o.passenger_satisfaction, 0, 1);
+    r.attr("bus_job.completed", "distance.km", &o.distance_km, 0, 1);
+    r.attr("bus_job.completed", "delivery.time", &o.delivery_time_minutes, 0, 1);
+}
+
+template <class R>
+void bind_config_BusJobCancelledEvent(R& r, BusJobCancelledEvent& o) {
+    r.counter("bus_job.cancelled", &o.count, &o.game_time_minutes);
+    r.attr("bus_job.cancelled", "cancel.penalty", &o.penalty, 0, 1);
 }
 
 template <class R>

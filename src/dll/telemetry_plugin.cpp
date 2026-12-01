@@ -237,6 +237,8 @@ public:
         Registry reg{this};
         bind_config_Truck(reg, "truck", &data_.truck, 1);
         bind_config_Job(reg, "job", &data_.job, 1);
+        bind_config_CarJob(reg, "car_job", &data_.car_job, 1);
+        bind_config_BusJob(reg, "bus_job", &data_.bus_job, 1);
         bind_config_Substances(reg, "substances", &data_.substances, 1);
         for (uint32_t i = 0; i < kTrailerMax; ++i) {
             bind_config_Trailer(reg, "trailer." + std::to_string(i), &data_.trailers[i], 1);
@@ -246,6 +248,10 @@ public:
         }
         bind_config_JobDeliveredEvent(reg, data_.events.job_delivered);
         bind_config_JobCancelledEvent(reg, data_.events.job_cancelled);
+        bind_config_CarJobDeliveredEvent(reg, data_.events.car_job_delivered);
+        bind_config_CarJobCancelledEvent(reg, data_.events.car_job_cancelled);
+        bind_config_BusJobCompletedEvent(reg, data_.events.bus_job_completed);
+        bind_config_BusJobCancelledEvent(reg, data_.events.bus_job_cancelled);
         bind_config_FinedEvent(reg, data_.events.fined);
         bind_config_TollgateEvent(reg, data_.events.tollgate);
         bind_config_FerryEvent(reg, data_.events.ferry);
@@ -254,6 +260,7 @@ public:
         bind_channels_Game(reg, data_.game, "");
         bind_channels_Truck(reg, data_.truck, "truck.");
         bind_channels_Job(reg, data_.job, "job.");
+        bind_channels_BusJob(reg, data_.bus_job, "bus_job.");
         if (legacyTrailer_) {
             bind_channels_Trailer(reg, data_.trailers[0], "trailer.");
         } else {
@@ -369,12 +376,8 @@ private:
 
     void frame_end() {
         data_.truck.cruise_control_enabled = data_.truck.cruise_control_speed > 0.0f;
-        if (data_.job.present) {
-            data_.job.delivery_time_remaining_minutes =
-                int32_t(data_.job.delivery_time_minutes) - int32_t(data_.game.game_time_minutes);
-        } else {
-            data_.job.delivery_time_remaining_minutes = 0;
-        }
+        update_delivery_time_remaining(data_.job);
+        update_delivery_time_remaining(data_.car_job);
         shared_.publish(data_, frameQpc_ ? frameQpc_ : qpc_now(), frameIntervalTicks_, data_.game.paused);
     }
 
@@ -403,8 +406,25 @@ private:
         if (id == "substances") {
             data_.substances.count = substanceIds;
         } else if (id == "job") {
-            data_.job.started_game_time_minutes = (!empty && !wasPresent) ? data_.game.game_time_minutes
-                                                  : (empty ? 0u : data_.job.started_game_time_minutes);
+            update_started_game_time(data_.job.started_game_time_minutes, empty, wasPresent);
+        } else if (id == "car_job") {
+            update_started_game_time(data_.car_job.started_game_time_minutes, empty, wasPresent);
+        } else if (id == "bus_job") {
+            update_started_game_time(data_.bus_job.started_game_time_minutes, empty, wasPresent);
+        }
+    }
+
+    template <class JobData>
+    void update_delivery_time_remaining(JobData& job) const {
+        job.delivery_time_remaining_minutes =
+            job.present ? int32_t(job.delivery_time_minutes) - int32_t(data_.game.game_time_minutes) : 0;
+    }
+
+    void update_started_game_time(uint32_t& started, bool empty, bool wasPresent) const {
+        if (empty) {
+            started = 0;
+        } else if (!wasPresent) {
+            started = data_.game.game_time_minutes;
         }
     }
 

@@ -29,6 +29,9 @@ constexpr uint32_t kHshifterSelectorMax = 2;
 // Array size used by the telemetry data (substance max).
 constexpr uint32_t kSubstanceMax = 64;
 
+// Array size used by the telemetry data (bus stage max).
+constexpr uint32_t kBusStageMax = 16;
+
 // Three component float vector.
 struct Vec3f {
     float x;  // X component.
@@ -103,10 +106,12 @@ struct Game {
     uint32_t game_time_minutes;  // Absolute in-game time since 00:00 of the first in-game day. Divide by 1440 for days, modulo 1440 for the time of day. Unit: in-game minutes.
     int32_t multiplayer_time_offset_minutes;  // Offset from the local game time to the Convoy server time. 0 when multiplayer is not active. Unit: in-game minutes.
     int32_t next_rest_stop_minutes;  // Time until the next rest stop is needed (fatigue). Behaviour is game dependent while fatigue simulation is off. Unit: in-game minutes.
+    int32_t next_mandatory_break_minutes;  // Time until the next mandatory break is required. Behaviour is game dependent while the mandatory break simulation is off. Only delivered by ETS2 interface 1.21+ and ATS interface 1.08+ (the channel exists since 1.19 / 1.06 but was not provided there), stays 0 on older games. Unit: in-game minutes.
     float local_scale;  // Scale between real and in-game time/distance of the current map region (1 real second = local_scale in-game seconds). 0 for games with a 1:1 map.
+    uint8_t _pad1[4];  // Explicit padding, always 0.
 };
 
-static_assert(sizeof(Game) == 72, "Game layout");
+static_assert(sizeof(Game) == 80, "Game layout");
 static_assert(offsetof(Game, id) == 0, "Game layout");
 static_assert(offsetof(Game, version_major) == 4, "Game layout");
 static_assert(offsetof(Game, version_minor) == 8, "Game layout");
@@ -121,7 +126,8 @@ static_assert(offsetof(Game, paused_simulation_time_us) == 48, "Game layout");
 static_assert(offsetof(Game, game_time_minutes) == 56, "Game layout");
 static_assert(offsetof(Game, multiplayer_time_offset_minutes) == 60, "Game layout");
 static_assert(offsetof(Game, next_rest_stop_minutes) == 64, "Game layout");
-static_assert(offsetof(Game, local_scale) == 68, "Game layout");
+static_assert(offsetof(Game, next_mandatory_break_minutes) == 68, "Game layout");
+static_assert(offsetof(Game, local_scale) == 72, "Game layout");
 
 // One wheel of a truck or trailer. Only the first wheel_count entries are used, the rest stays 0.
 struct Wheel {
@@ -523,6 +529,113 @@ static_assert(offsetof(Job, delivery_time_minutes) == 708, "Job layout");
 static_assert(offsetof(Job, delivery_time_remaining_minutes) == 712, "Job layout");
 static_assert(offsetof(Job, started_game_time_minutes) == 716, "Job layout");
 
+// The active car job. The game reports it as its own job type, independent of job. Everything is 0 while no car job is active.
+struct CarJob {
+    bool present;  // True while a car job is active.
+    char cargo_id[64];  // Cargo identifier for code.
+    char cargo[64];  // Cargo name for display.
+    uint8_t _pad0[3];  // Explicit padding, always 0.
+    uint32_t cargo_unit_count;  // Number of cargo units of the car job.
+    char market[32];  // Where the car job comes from: "quick_job" or "dispatch_job".
+    bool customer_prio_cargo_handling;  // True if the customer prioritizes cargo handling.
+    bool customer_prio_time;  // True if the customer prioritizes the delivery time.
+    bool customer_prio_vehicle_appearance;  // True if the customer prioritizes the vehicle appearance at delivery.
+    char source_city_id[64];  // Identifier of the source city for code.
+    char source_city[64];  // Name of the source city for display.
+    char source_company_id[64];  // Identifier of the source company for code.
+    char source_company[64];  // Name of the source company for display.
+    char destination_city_id[64];  // Identifier of the destination city for code.
+    char destination_city[64];  // Name of the destination city for display.
+    char destination_company_id[64];  // Identifier of the destination company for code.
+    char destination_company[64];  // Name of the destination company for display.
+    uint8_t _pad1[5];  // Explicit padding, always 0.
+    uint64_t income;  // Expected income without penalties, in the game's currency (ETS2: Euro, ATS: US dollar). Unit: currency.
+    uint32_t planned_distance_km;  // Planned distance of the car job in simulated kilometers. Does not include ferry distance. Unit: km.
+    uint32_t delivery_time_minutes;  // Absolute in-game time at which the delivery window ends. Compare with game.game_time_minutes. Unit: in-game minutes.
+    int32_t delivery_time_remaining_minutes;  // delivery_time_minutes minus the current in-game time. Negative once the car job is late. Derived by the plugin. Unit: in-game minutes.
+    uint32_t started_game_time_minutes;  // In-game time at which the plugin saw the car job appear (0 if the game time was not known yet, for example when the car job was already active while the plugin loaded). Derived by the plugin. Unit: in-game minutes.
+};
+
+static_assert(sizeof(CarJob) == 712, "CarJob layout");
+static_assert(offsetof(CarJob, present) == 0, "CarJob layout");
+static_assert(offsetof(CarJob, cargo_id) == 1, "CarJob layout");
+static_assert(offsetof(CarJob, cargo) == 65, "CarJob layout");
+static_assert(offsetof(CarJob, cargo_unit_count) == 132, "CarJob layout");
+static_assert(offsetof(CarJob, market) == 136, "CarJob layout");
+static_assert(offsetof(CarJob, customer_prio_cargo_handling) == 168, "CarJob layout");
+static_assert(offsetof(CarJob, customer_prio_time) == 169, "CarJob layout");
+static_assert(offsetof(CarJob, customer_prio_vehicle_appearance) == 170, "CarJob layout");
+static_assert(offsetof(CarJob, source_city_id) == 171, "CarJob layout");
+static_assert(offsetof(CarJob, source_city) == 235, "CarJob layout");
+static_assert(offsetof(CarJob, source_company_id) == 299, "CarJob layout");
+static_assert(offsetof(CarJob, source_company) == 363, "CarJob layout");
+static_assert(offsetof(CarJob, destination_city_id) == 427, "CarJob layout");
+static_assert(offsetof(CarJob, destination_city) == 491, "CarJob layout");
+static_assert(offsetof(CarJob, destination_company_id) == 555, "CarJob layout");
+static_assert(offsetof(CarJob, destination_company) == 619, "CarJob layout");
+static_assert(offsetof(CarJob, income) == 688, "CarJob layout");
+static_assert(offsetof(CarJob, planned_distance_km) == 696, "CarJob layout");
+static_assert(offsetof(CarJob, delivery_time_minutes) == 700, "CarJob layout");
+static_assert(offsetof(CarJob, delivery_time_remaining_minutes) == 704, "CarJob layout");
+static_assert(offsetof(CarJob, started_game_time_minutes) == 708, "CarJob layout");
+
+// One stage (stop to stop leg) of a bus job. Only the first stage_count entries of the bus job are used, the rest stays 0.
+struct BusStage {
+    char source_stop_type[64];  // Type of the source bus stop for code, for example "city".
+    char source_stop_id[64];  // Identifier of the source bus stop for code (for the type "city" the city id).
+    char source_stop_name[64];  // Name of the source bus stop for display, localized in the in-game language.
+    char destination_stop_type[64];  // Type of the destination bus stop for code, for example "city".
+    char destination_stop_id[64];  // Identifier of the destination bus stop for code (for the type "city" the city id).
+    char destination_stop_name[64];  // Name of the destination bus stop for display, localized in the in-game language.
+    uint32_t source_departure_planned_minutes;  // Absolute in-game time of the planned departure from the source stop. Compare with game.game_time_minutes. Unit: in-game minutes.
+    uint32_t source_departure_actual_minutes;  // Absolute in-game time of the actual departure. Only set for stages that were started, otherwise 0. Unit: in-game minutes.
+    uint32_t destination_arrival_planned_minutes;  // Absolute in-game time of the planned arrival at the destination stop. Compare with game.game_time_minutes. Unit: in-game minutes.
+    uint32_t destination_arrival_actual_minutes;  // Absolute in-game time of the actual arrival. Only set for completed stages, otherwise 0. Unit: in-game minutes.
+    uint32_t source_entering_passengers_planned;  // Number of passengers that plan to enter the bus at the source stop.
+    uint32_t destination_leaving_passengers_planned;  // Number of passengers that plan to leave the bus at the destination stop.
+};
+
+static_assert(sizeof(BusStage) == 408, "BusStage layout");
+static_assert(offsetof(BusStage, source_stop_type) == 0, "BusStage layout");
+static_assert(offsetof(BusStage, source_stop_id) == 64, "BusStage layout");
+static_assert(offsetof(BusStage, source_stop_name) == 128, "BusStage layout");
+static_assert(offsetof(BusStage, destination_stop_type) == 192, "BusStage layout");
+static_assert(offsetof(BusStage, destination_stop_id) == 256, "BusStage layout");
+static_assert(offsetof(BusStage, destination_stop_name) == 320, "BusStage layout");
+static_assert(offsetof(BusStage, source_departure_planned_minutes) == 384, "BusStage layout");
+static_assert(offsetof(BusStage, source_departure_actual_minutes) == 388, "BusStage layout");
+static_assert(offsetof(BusStage, destination_arrival_planned_minutes) == 392, "BusStage layout");
+static_assert(offsetof(BusStage, destination_arrival_actual_minutes) == 396, "BusStage layout");
+static_assert(offsetof(BusStage, source_entering_passengers_planned) == 400, "BusStage layout");
+static_assert(offsetof(BusStage, destination_leaving_passengers_planned) == 404, "BusStage layout");
+
+// The active bus job (ETS2 with the Coaches DLC, telemetry interface 1.22 and newer). Reported by the game as its own job type, independent of job. Everything is 0 while no bus job is active.
+struct BusJob {
+    bool present;  // True while a bus job is active.
+    char market[32];  // Where the bus job comes from: "quick_job" (bus provided by a company), "company_job" (the player drives their own bus) or "tourist_job" (tourist job with an own bus; in multiplayer with an own or a company bus).
+    uint8_t _pad0[3];  // Explicit padding, always 0.
+    uint32_t stage_count;  // Number of stages of the bus job. Only this many entries of stages[] are valid (at most BUS_STAGE_MAX, longer jobs are truncated).
+    uint32_t stage_current;  // Zero based index of the stage the player is currently driving.
+    uint8_t _pad1[4];  // Explicit padding, always 0.
+    uint64_t income;  // Expected income without penalties, in the game's currency (ETS2: Euro). Unit: currency.
+    uint32_t planned_distance_km;  // Planned distance of the bus job in simulated kilometers. Unit: km.
+    float average_satisfaction;  // Current average satisfaction of the passengers. Only provided while a bus job is active, otherwise 0. Unit: [0, 1].
+    uint32_t started_game_time_minutes;  // In-game time at which the plugin saw the bus job appear (0 if the game time was not known yet, for example when the bus job was already active while the plugin loaded). Derived by the plugin. Unit: in-game minutes.
+    BusStage stages[16];  // The stages of the bus job, index 0 is the first stage.
+    uint8_t _pad2[4];  // Explicit padding, always 0.
+};
+
+static_assert(sizeof(BusJob) == 6600, "BusJob layout");
+static_assert(offsetof(BusJob, present) == 0, "BusJob layout");
+static_assert(offsetof(BusJob, market) == 1, "BusJob layout");
+static_assert(offsetof(BusJob, stage_count) == 36, "BusJob layout");
+static_assert(offsetof(BusJob, stage_current) == 40, "BusJob layout");
+static_assert(offsetof(BusJob, income) == 48, "BusJob layout");
+static_assert(offsetof(BusJob, planned_distance_km) == 56, "BusJob layout");
+static_assert(offsetof(BusJob, average_satisfaction) == 60, "BusJob layout");
+static_assert(offsetof(BusJob, started_game_time_minutes) == 64, "BusJob layout");
+static_assert(offsetof(BusJob, stages) == 68, "BusJob layout");
+
 // Last job that was delivered.
 struct JobDeliveredEvent {
     uint32_t count;  // How many times the event fired since the plugin loaded. A change means a new event.
@@ -559,6 +672,73 @@ static_assert(sizeof(JobCancelledEvent) == 16, "JobCancelledEvent layout");
 static_assert(offsetof(JobCancelledEvent, count) == 0, "JobCancelledEvent layout");
 static_assert(offsetof(JobCancelledEvent, game_time_minutes) == 4, "JobCancelledEvent layout");
 static_assert(offsetof(JobCancelledEvent, penalty) == 8, "JobCancelledEvent layout");
+
+// Last car job that was delivered.
+struct CarJobDeliveredEvent {
+    uint32_t count;  // How many times the event fired since the plugin loaded. A change means a new event.
+    uint32_t game_time_minutes;  // In-game time when the event fired. Unit: in-game minutes.
+    int64_t revenue;  // Revenue of the car job in the game's currency. Unit: currency.
+    int32_t earned_xp;  // XP the player received.
+    float cargo_damage;  // Total cargo damage at delivery. Unit: [0, 1].
+    float vehicle_damage;  // Total vehicle damage at delivery. Unit: [0, 1].
+    float distance_km;  // Real distance driven on the car job. Unit: km.
+    uint32_t delivery_time_minutes;  // Total time spent on the car job. Unit: in-game minutes.
+    uint8_t _pad0[4];  // Explicit padding, always 0.
+};
+
+static_assert(sizeof(CarJobDeliveredEvent) == 40, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, count) == 0, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, game_time_minutes) == 4, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, revenue) == 8, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, earned_xp) == 16, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, cargo_damage) == 20, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, vehicle_damage) == 24, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, distance_km) == 28, "CarJobDeliveredEvent layout");
+static_assert(offsetof(CarJobDeliveredEvent, delivery_time_minutes) == 32, "CarJobDeliveredEvent layout");
+
+// Last car job that was cancelled.
+struct CarJobCancelledEvent {
+    uint32_t count;  // How many times the event fired since the plugin loaded. A change means a new event.
+    uint32_t game_time_minutes;  // In-game time when the event fired. Unit: in-game minutes.
+    int64_t penalty;  // Penalty for cancelling the car job (can be 0). Unit: currency.
+};
+
+static_assert(sizeof(CarJobCancelledEvent) == 16, "CarJobCancelledEvent layout");
+static_assert(offsetof(CarJobCancelledEvent, count) == 0, "CarJobCancelledEvent layout");
+static_assert(offsetof(CarJobCancelledEvent, game_time_minutes) == 4, "CarJobCancelledEvent layout");
+static_assert(offsetof(CarJobCancelledEvent, penalty) == 8, "CarJobCancelledEvent layout");
+
+// Last bus job that was completed.
+struct BusJobCompletedEvent {
+    uint32_t count;  // How many times the event fired since the plugin loaded. A change means a new event.
+    uint32_t game_time_minutes;  // In-game time when the event fired. Unit: in-game minutes.
+    int64_t revenue;  // Revenue of the bus job in the game's currency. Unit: currency.
+    int32_t earned_xp;  // XP the player received.
+    float passenger_satisfaction;  // Average satisfaction of the passengers at the end of the job. Unit: [0, 1].
+    float distance_km;  // Real distance driven on the bus job. Unit: km.
+    uint32_t delivery_time_minutes;  // Total time spent on the bus job. Unit: in-game minutes.
+};
+
+static_assert(sizeof(BusJobCompletedEvent) == 32, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, count) == 0, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, game_time_minutes) == 4, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, revenue) == 8, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, earned_xp) == 16, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, passenger_satisfaction) == 20, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, distance_km) == 24, "BusJobCompletedEvent layout");
+static_assert(offsetof(BusJobCompletedEvent, delivery_time_minutes) == 28, "BusJobCompletedEvent layout");
+
+// Last bus job that was cancelled.
+struct BusJobCancelledEvent {
+    uint32_t count;  // How many times the event fired since the plugin loaded. A change means a new event.
+    uint32_t game_time_minutes;  // In-game time when the event fired. Unit: in-game minutes.
+    int64_t penalty;  // Penalty for cancelling the bus job (can be 0). Unit: currency.
+};
+
+static_assert(sizeof(BusJobCancelledEvent) == 16, "BusJobCancelledEvent layout");
+static_assert(offsetof(BusJobCancelledEvent, count) == 0, "BusJobCancelledEvent layout");
+static_assert(offsetof(BusJobCancelledEvent, game_time_minutes) == 4, "BusJobCancelledEvent layout");
+static_assert(offsetof(BusJobCancelledEvent, penalty) == 8, "BusJobCancelledEvent layout");
 
 // Last fine the player received.
 struct FinedEvent {
@@ -630,19 +810,27 @@ static_assert(offsetof(TrainEvent, target_id) == 208, "TrainEvent layout");
 struct Events {
     JobDeliveredEvent job_delivered;  // Last delivered job.
     JobCancelledEvent job_cancelled;  // Last cancelled job.
+    CarJobDeliveredEvent car_job_delivered;  // Last delivered car job.
+    CarJobCancelledEvent car_job_cancelled;  // Last cancelled car job.
+    BusJobCompletedEvent bus_job_completed;  // Last completed bus job.
+    BusJobCancelledEvent bus_job_cancelled;  // Last cancelled bus job.
     FinedEvent fined;  // Last fine.
     TollgateEvent tollgate;  // Last paid tollgate.
     FerryEvent ferry;  // Last used ferry.
     TrainEvent train;  // Last used train.
 };
 
-static_assert(sizeof(Events) == 664, "Events layout");
+static_assert(sizeof(Events) == 768, "Events layout");
 static_assert(offsetof(Events, job_delivered) == 0, "Events layout");
 static_assert(offsetof(Events, job_cancelled) == 40, "Events layout");
-static_assert(offsetof(Events, fined) == 56, "Events layout");
-static_assert(offsetof(Events, tollgate) == 104, "Events layout");
-static_assert(offsetof(Events, ferry) == 120, "Events layout");
-static_assert(offsetof(Events, train) == 392, "Events layout");
+static_assert(offsetof(Events, car_job_delivered) == 56, "Events layout");
+static_assert(offsetof(Events, car_job_cancelled) == 96, "Events layout");
+static_assert(offsetof(Events, bus_job_completed) == 112, "Events layout");
+static_assert(offsetof(Events, bus_job_cancelled) == 144, "Events layout");
+static_assert(offsetof(Events, fined) == 160, "Events layout");
+static_assert(offsetof(Events, tollgate) == 208, "Events layout");
+static_assert(offsetof(Events, ferry) == 224, "Events layout");
+static_assert(offsetof(Events, train) == 496, "Events layout");
 
 // Surface types the game knows. wheels[].substance indexes into ids.
 struct Substances {
@@ -660,17 +848,21 @@ struct TelemetryData {
     Truck truck;  // The truck the player drives.
     Trailer trailers[10];  // Trailers, index 0 is the first trailer.
     Job job;  // The active job.
+    CarJob car_job;  // The active car job.
+    BusJob bus_job;  // The active bus job.
     Events events;  // Gameplay events.
     Substances substances;  // Surface types.
     uint8_t _pad0[4];  // Explicit padding, always 0.
 };
 
-static_assert(sizeof(TelemetryData) == 21808, "TelemetryData layout");
+static_assert(sizeof(TelemetryData) == 29232, "TelemetryData layout");
 static_assert(offsetof(TelemetryData, game) == 0, "TelemetryData layout");
-static_assert(offsetof(TelemetryData, truck) == 72, "TelemetryData layout");
-static_assert(offsetof(TelemetryData, trailers) == 2368, "TelemetryData layout");
-static_assert(offsetof(TelemetryData, job) == 18368, "TelemetryData layout");
-static_assert(offsetof(TelemetryData, events) == 19088, "TelemetryData layout");
-static_assert(offsetof(TelemetryData, substances) == 19752, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, truck) == 80, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, trailers) == 2376, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, job) == 18376, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, car_job) == 19096, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, bus_job) == 19808, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, events) == 26408, "TelemetryData layout");
+static_assert(offsetof(TelemetryData, substances) == 27176, "TelemetryData layout");
 
 }

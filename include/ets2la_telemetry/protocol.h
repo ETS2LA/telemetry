@@ -10,7 +10,7 @@ constexpr uint32_t kControlMagic = 0x32545445;  // "ETT2"
 constexpr uint32_t kDataMagic = 0x324D5445;     // "ETM2"
 
 // Bump whenever ControlBlock/DataHeader/TelemetryData layout or semantics change in any way.
-constexpr uint32_t kProtocolVersion = 1;
+constexpr uint32_t kProtocolVersion = 2;
 
 constexpr uint32_t kSlotCount = 4;              // snapshots kept in the ring
 constexpr uint32_t kMaxReaders = 32;            // heartbeat table size

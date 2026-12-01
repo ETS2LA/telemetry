@@ -19,6 +19,7 @@
 @const HSHIFTER_SLOT_MAX | 32
 @const HSHIFTER_SELECTOR_MAX | 2
 @const SUBSTANCE_MAX | 64
+@const BUS_STAGE_MAX | 16
 
 # Vec3f
 @struct Vec3f | inherit | Three component float vector.
@@ -64,6 +65,7 @@ paused_simulation_time_us | u64 | microseconds | - | Like simulation_time_us but
 game_time_minutes | u32 | in-game minutes | ch:game.time | Absolute in-game time since 00:00 of the first in-game day. Divide by 1440 for days, modulo 1440 for the time of day.
 multiplayer_time_offset_minutes | s32 | in-game minutes | ch:multiplayer.time.offset | Offset from the local game time to the Convoy server time. 0 when multiplayer is not active.
 next_rest_stop_minutes | s32 | in-game minutes | ch:rest.stop | Time until the next rest stop is needed (fatigue). Behaviour is game dependent while fatigue simulation is off.
+next_mandatory_break_minutes | s32 | in-game minutes | ch:mandatory.break | Time until the next mandatory break is required. Behaviour is game dependent while the mandatory break simulation is off. Only delivered by ETS2 interface 1.21+ and ATS interface 1.08+ (the channel exists since 1.19 / 1.06 but was not provided there), stays 0 on older games.
 local_scale | f32 |  | ch:local.scale | Scale between real and in-game time/distance of the current map region (1 real second = local_scale in-game seconds). 0 for games with a 1:1 map.
 
 # Wheel
@@ -258,6 +260,57 @@ delivery_time_minutes | u32 | in-game minutes | cfg:job:delivery.time | Absolute
 delivery_time_remaining_minutes | s32 | in-game minutes | - | delivery_time_minutes minus the current in-game time. Negative once the job is late. Derived by the plugin.
 started_game_time_minutes | u32 | in-game minutes | - | In-game time at which the plugin saw the job appear (0 if the game time was not known yet, for example when the job was already active while the plugin loaded). Derived by the plugin.
 
+# CarJob
+@struct CarJob | inherit | The active car job. The game reports it as its own job type, independent of job. Everything is 0 while no car job is active.
+present | bool |  | present:car_job | True while a car job is active.
+cargo_id | str:64 |  | cfg:car_job:cargo.id | Cargo identifier for code.
+cargo | str:64 |  | cfg:car_job:cargo | Cargo name for display.
+cargo_unit_count | u32 |  | cfg:car_job:cargo.unit.count | Number of cargo units of the car job.
+market | str:32 |  | cfg:car_job:car_job.market | Where the car job comes from: "quick_job" or "dispatch_job".
+customer_prio_cargo_handling | bool |  | cfg:car_job:customer.prio.cargo | True if the customer prioritizes cargo handling.
+customer_prio_time | bool |  | cfg:car_job:customer.prio.time | True if the customer prioritizes the delivery time.
+customer_prio_vehicle_appearance | bool |  | cfg:car_job:customer.prio.vehicle | True if the customer prioritizes the vehicle appearance at delivery.
+source_city_id | str:64 |  | cfg:car_job:source.city.id | Identifier of the source city for code.
+source_city | str:64 |  | cfg:car_job:source.city | Name of the source city for display.
+source_company_id | str:64 |  | cfg:car_job:source.company.id | Identifier of the source company for code.
+source_company | str:64 |  | cfg:car_job:source.company | Name of the source company for display.
+destination_city_id | str:64 |  | cfg:car_job:destination.city.id | Identifier of the destination city for code.
+destination_city | str:64 |  | cfg:car_job:destination.city | Name of the destination city for display.
+destination_company_id | str:64 |  | cfg:car_job:destination.company.id | Identifier of the destination company for code.
+destination_company | str:64 |  | cfg:car_job:destination.company | Name of the destination company for display.
+income | u64 | currency | cfg:car_job:income | Expected income without penalties, in the game's currency (ETS2: Euro, ATS: US dollar).
+planned_distance_km | u32 | km | cfg:car_job:planned_distance.km | Planned distance of the car job in simulated kilometers. Does not include ferry distance.
+delivery_time_minutes | u32 | in-game minutes | cfg:car_job:delivery.time | Absolute in-game time at which the delivery window ends. Compare with game.game_time_minutes.
+delivery_time_remaining_minutes | s32 | in-game minutes | - | delivery_time_minutes minus the current in-game time. Negative once the car job is late. Derived by the plugin.
+started_game_time_minutes | u32 | in-game minutes | - | In-game time at which the plugin saw the car job appear (0 if the game time was not known yet, for example when the car job was already active while the plugin loaded). Derived by the plugin.
+
+
+# BusStage
+@struct BusStage | inherit | One stage (stop to stop leg) of a bus job. Only the first stage_count entries of the bus job are used, the rest stays 0.
+source_stop_type | str:64 |  | cfg:bus_job:source_stop.type | Type of the source bus stop for code, for example "city".
+source_stop_id | str:64 |  | cfg:bus_job:source_stop.id | Identifier of the source bus stop for code (for the type "city" the city id).
+source_stop_name | str:64 |  | cfg:bus_job:source_stop.name | Name of the source bus stop for display, localized in the in-game language.
+destination_stop_type | str:64 |  | cfg:bus_job:destination_stop.type | Type of the destination bus stop for code, for example "city".
+destination_stop_id | str:64 |  | cfg:bus_job:destination_stop.id | Identifier of the destination bus stop for code (for the type "city" the city id).
+destination_stop_name | str:64 |  | cfg:bus_job:destination_stop.name | Name of the destination bus stop for display, localized in the in-game language.
+source_departure_planned_minutes | u32 | in-game minutes | cfg:bus_job:source_stop.departure_time.planned | Absolute in-game time of the planned departure from the source stop. Compare with game.game_time_minutes.
+source_departure_actual_minutes | u32 | in-game minutes | cfg:bus_job:source_stop.departure_time.actual | Absolute in-game time of the actual departure. Only set for stages that were started, otherwise 0.
+destination_arrival_planned_minutes | u32 | in-game minutes | cfg:bus_job:destination_stop.arrival_time.planned | Absolute in-game time of the planned arrival at the destination stop. Compare with game.game_time_minutes.
+destination_arrival_actual_minutes | u32 | in-game minutes | cfg:bus_job:destination_stop.arrival_time.actual | Absolute in-game time of the actual arrival. Only set for completed stages, otherwise 0.
+source_entering_passengers_planned | u32 |  | cfg:bus_job:source_stop.entering_passengers.planned | Number of passengers that plan to enter the bus at the source stop.
+destination_leaving_passengers_planned | u32 |  | cfg:bus_job:destination_stop.leaving_passengers.planned | Number of passengers that plan to leave the bus at the destination stop.
+
+# BusJob
+@struct BusJob | inherit | The active bus job (ETS2 with the Coaches DLC, telemetry interface 1.22 and newer). Reported by the game as its own job type, independent of job. Everything is 0 while no bus job is active.
+present | bool |  | present:bus_job | True while a bus job is active.
+market | str:32 |  | cfg:bus_job:bus_job.market | Where the bus job comes from: "quick_job" (bus provided by a company), "company_job" (the player drives their own bus) or "tourist_job" (tourist job with an own bus; in multiplayer with an own or a company bus).
+stage_count | u32 |  | cfg:bus_job:bus.stages.count | Number of stages of the bus job. Only this many entries of stages[] are valid (at most BUS_STAGE_MAX, longer jobs are truncated).
+stage_current | u32 |  | cfg:bus_job:bus.stages.current | Zero based index of the stage the player is currently driving.
+income | u64 | currency | cfg:bus_job:income | Expected income without penalties, in the game's currency (ETS2: Euro).
+planned_distance_km | u32 | km | cfg:bus_job:planned_distance.km | Planned distance of the bus job in simulated kilometers.
+average_satisfaction | f32 | [0, 1] | ch:average_satisfaction | Current average satisfaction of the passengers. Only provided while a bus job is active, otherwise 0.
+started_game_time_minutes | u32 | in-game minutes | - | In-game time at which the plugin saw the bus job appear (0 if the game time was not known yet, for example when the bus job was already active while the plugin loaded). Derived by the plugin.
+stages | BusStage[16] |  | - | The stages of the bus job, index 0 is the first stage.
 # JobDeliveredEvent
 @struct JobDeliveredEvent | inherit | Last job that was delivered.
 count | u32 |  | evcount:job.delivered | How many times the event fired since the plugin loaded. A change means a new event.
@@ -277,6 +330,35 @@ game_time_minutes | u32 | in-game minutes | evtime:job.cancelled | In-game time 
 penalty | s64 | currency | ev:job.cancelled:cancel.penalty | Penalty for cancelling the job (can be 0).
 
 # FinedEvent
+@struct CarJobDeliveredEvent | inherit | Last car job that was delivered.
+count | u32 |  | evcount:car_job.delivered | How many times the event fired since the plugin loaded. A change means a new event.
+game_time_minutes | u32 | in-game minutes | evtime:car_job.delivered | In-game time when the event fired.
+revenue | s64 | currency | ev:car_job.delivered:revenue | Revenue of the car job in the game's currency.
+earned_xp | s32 |  | ev:car_job.delivered:earned.xp | XP the player received.
+cargo_damage | f32 | [0, 1] | ev:car_job.delivered:cargo.damage | Total cargo damage at delivery.
+vehicle_damage | f32 | [0, 1] | ev:car_job.delivered:vehicle.damage | Total vehicle damage at delivery.
+distance_km | f32 | km | ev:car_job.delivered:distance.km | Real distance driven on the car job.
+delivery_time_minutes | u32 | in-game minutes | ev:car_job.delivered:delivery.time | Total time spent on the car job.
+
+@struct CarJobCancelledEvent | inherit | Last car job that was cancelled.
+count | u32 |  | evcount:car_job.cancelled | How many times the event fired since the plugin loaded. A change means a new event.
+game_time_minutes | u32 | in-game minutes | evtime:car_job.cancelled | In-game time when the event fired.
+penalty | s64 | currency | ev:car_job.cancelled:cancel.penalty | Penalty for cancelling the car job (can be 0).
+
+@struct BusJobCompletedEvent | inherit | Last bus job that was completed.
+count | u32 |  | evcount:bus_job.completed | How many times the event fired since the plugin loaded. A change means a new event.
+game_time_minutes | u32 | in-game minutes | evtime:bus_job.completed | In-game time when the event fired.
+revenue | s64 | currency | ev:bus_job.completed:revenue | Revenue of the bus job in the game's currency.
+earned_xp | s32 |  | ev:bus_job.completed:earned.xp | XP the player received.
+passenger_satisfaction | f32 | [0, 1] | ev:bus_job.completed:passenger.satisfaction | Average satisfaction of the passengers at the end of the job.
+distance_km | f32 | km | ev:bus_job.completed:distance.km | Real distance driven on the bus job.
+delivery_time_minutes | u32 | in-game minutes | ev:bus_job.completed:delivery.time | Total time spent on the bus job.
+
+@struct BusJobCancelledEvent | inherit | Last bus job that was cancelled.
+count | u32 |  | evcount:bus_job.cancelled | How many times the event fired since the plugin loaded. A change means a new event.
+game_time_minutes | u32 | in-game minutes | evtime:bus_job.cancelled | In-game time when the event fired.
+penalty | s64 | currency | ev:bus_job.cancelled:cancel.penalty | Penalty for cancelling the bus job (can be 0).
+
 @struct FinedEvent | inherit | Last fine the player received.
 count | u32 |  | evcount:player.fined | How many times the event fired since the plugin loaded. A change means a new event.
 game_time_minutes | u32 | in-game minutes | evtime:player.fined | In-game time when the event fired.
@@ -313,6 +395,10 @@ target_id | str:64 |  | ev:player.use.train:target.id | Identifier of the arriva
 @struct Events | inherit | Gameplay events. Each entry keeps the payload of the last occurrence, detect a new occurrence by a change of its count.
 job_delivered | JobDeliveredEvent |  | - | Last delivered job.
 job_cancelled | JobCancelledEvent |  | - | Last cancelled job.
+car_job_delivered | CarJobDeliveredEvent |  | - | Last delivered car job.
+car_job_cancelled | CarJobCancelledEvent |  | - | Last cancelled car job.
+bus_job_completed | BusJobCompletedEvent |  | - | Last completed bus job.
+bus_job_cancelled | BusJobCancelledEvent |  | - | Last cancelled bus job.
 fined | FinedEvent |  | - | Last fine.
 tollgate | TollgateEvent |  | - | Last paid tollgate.
 ferry | FerryEvent |  | - | Last used ferry.
@@ -329,5 +415,7 @@ game | Game |  | - | State of the game and its clocks.
 truck | Truck |  | - | The truck the player drives.
 trailers | Trailer[10] |  | - | Trailers, index 0 is the first trailer.
 job | Job |  | - | The active job.
+car_job | CarJob |  | - | The active car job.
+bus_job | BusJob |  | - | The active bus job.
 events | Events |  | - | Gameplay events.
 substances | Substances |  | - | Surface types.
