@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import struct
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, NamedTuple
 
 from ._data import TelemetryData
+from . import __version__
 
 CONTROL_MAGIC = 0x32545445
 DATA_MAGIC = 0x324D5445
@@ -24,6 +26,7 @@ PROTOCOL_VERSION = 2
 
 CTL_MAGIC = 0
 CTL_VERSION = 4
+CTL_DLL_VERSION = 32
 CTL_SLOT_COUNT = 8
 CTL_MAX_READERS = 12
 CTL_QPC_FREQ = 16
@@ -170,6 +173,17 @@ class Telemetry(TelemetryData):
         return self._reader.ticks_to_ms(self._reader.qpc_now() - self.publish_qpc)
 
 
+_logger = logging.getLogger("ets2la_telemetry")
+_mismatch_reported = False
+
+
+class VersionInfo(NamedTuple):
+    dll_version: str = "unknown"
+    dll_protocol: int = 0
+    client_version: str = __version__
+    client_protocol: int = PROTOCOL_VERSION
+
+
 class TelemetryReader:
     """Lock-free reader for the ``ets2la_telemetry.dll`` shared memory.
 
@@ -195,7 +209,12 @@ class TelemetryReader:
         self._freq = 0
         self._last_reconnect = 0.0
         self.last_error = ""
+        self._version_info = VersionInfo()
         self._connect()
+
+    def version_info(self) -> VersionInfo:
+        """Version and protocol of the DLL this client last found, and of this client."""
+        return self._version_info
 
     def connected(self) -> bool:
         """True while the telemetry DLL is attached."""
@@ -290,7 +309,13 @@ class TelemetryReader:
             kernel32.CloseHandle(h)
             return self._fail("telemetry DLL not ready")
         version = ctypes.c_uint32.from_address(addr + CTL_VERSION).value
+        dll_version = ctypes.string_at(addr + CTL_DLL_VERSION, 32).split(b"\0")[0].decode("ascii", "replace")
+        self._version_info = VersionInfo(dll_version or "unknown", version)
         if version != PROTOCOL_VERSION:
+            global _mismatch_reported
+            if not _mismatch_reported:
+                _mismatch_reported = True
+                _logger.warning("protocol mismatch: DLL v%s uses protocol %d, this client v%s uses protocol %d", *self._version_info)
             kernel32.UnmapViewOfFile(addr)
             kernel32.CloseHandle(h)
             return self._fail("telemetry DLL protocol version mismatch")
